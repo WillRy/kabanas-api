@@ -22,7 +22,12 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Auth::extend('jwt', function ($app, $name, array $config) {
-            return new JwtGuard(Auth::createUserProvider($config['provider']), $app['request']);
+            $guard = new JwtGuard(Auth::createUserProvider($config['provider']), $app['request'], $config);
+
+            // keeps the guard bound to the current request, like the framework guards
+            $app->refresh('request', $guard, 'setRequest');
+
+            return $guard;
         });
     }
 }

@@ -43,6 +43,10 @@ return [
         'api' => [
             'driver' => 'jwt',
             'provider' => 'users',
+            'secret' => env('JWT_SECRET'), // defaults to APP_KEY
+            'ttl' => env('JWT_TTL', 60), // seconds
+            'refresh_ttl' => env('JWT_REFRESH_TTL', 25200), // seconds
+            'refresh_grace' => env('JWT_REFRESH_GRACE', 30), // seconds
         ],
     ],
 

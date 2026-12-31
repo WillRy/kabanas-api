@@ -2,9 +2,11 @@
 
 namespace Tests\Feature\Controllers\Api;
 
+use App\AuthGuard\JwtGuard;
 use App\Models\Otp;
-use App\Service\JwtService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
@@ -40,6 +42,8 @@ class AuthControllerTest extends TestCase
     {
         $this->seed();
 
+        $sanctumTokensBeforeLogin = DB::table('personal_access_tokens')->count();
+
         $response = $this->postJson('/api/auth/login', [
             'email' => 'admin@admin.com',
             'password' => 'password',
@@ -64,6 +68,9 @@ class AuthControllerTest extends TestCase
                 ],
             ],
         ]);
+
+        $this->assertEquals($response->json('data.tokens.token'), $response->json('data.access_token'));
+        $this->assertDatabaseCount('personal_access_tokens', $sanctumTokensBeforeLogin);
     }
 
     public function test_if_user_endpoint_returns_authenticated_user(): void
@@ -108,7 +115,10 @@ class AuthControllerTest extends TestCase
         $response->assertStatus(204);
         $response->assertNoContent();
 
-        $tokens = (new JwtService)->doAuth($user->id);
+        /** @var JwtGuard $jwtGuard */
+        $jwtGuard = Auth::guard('api');
+
+        $tokens = $jwtGuard->login($user);
 
         $response = $this->postJson('/api/logout', [], [
             'Authorization' => 'Bearer '.$tokens->token,

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\AuthGuard\JwtGuard;
 use App\Exceptions\BaseException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Auth\LoginRequest;
@@ -10,13 +11,11 @@ use App\Http\Requests\Api\Auth\SendPasswordResetRequest;
 use App\Http\Resources\UserResource;
 use App\Mail\SendPasswordReset;
 use App\Models\User;
-use App\Service\JwtService;
 use App\Service\ResponseJSON;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Mail;
 use Laravel\Sanctum\PersonalAccessToken;
 
@@ -33,11 +32,12 @@ class AuthController extends Controller
         /** @var \App\Models\User $user */
         $user = Auth::user();
 
-        $token = $user->createToken('auth_token')->plainTextToken;
-
         $useCookie = ! empty($request->query('cookie'));
 
-        $tokens = (new JwtService($useCookie))->doAuth($user->id);
+        /** @var JwtGuard $jwtGuard */
+        $jwtGuard = Auth::guard('api');
+
+        $tokens = $jwtGuard->useCookies($useCookie)->login($user);
 
         $user->loadedPermissions = $user->userPermissions();
 
@@ -45,7 +45,7 @@ class AuthController extends Controller
             ->setMessage('Successfully logged in')
             ->setData([
                 'user' => new UserResource($user),
-                'access_token' => $token,
+                'access_token' => $tokens->token,
                 'token_type' => 'Bearer',
                 'tokens' => $tokens,
             ])
@@ -80,8 +80,11 @@ class AuthController extends Controller
 
         Auth::guard('web')->logout();
 
-        if (Auth::guard('api')->check()) {
-            (new JwtService)->logoutTokens();
+        /** @var JwtGuard $jwtGuard */
+        $jwtGuard = Auth::guard('api');
+
+        if ($jwtGuard->check()) {
+            $jwtGuard->logout();
         }
 
         return response()->noContent();
@@ -113,19 +116,19 @@ class AuthController extends Controller
 
     public function refreshToken(Request $request)
     {
+        /** @var JwtGuard $jwtGuard */
+        $jwtGuard = Auth::guard('api');
+
         try {
-            $refreshToken = $request->input('refresh_token') ?? Cookie::get('refresh_token');
-
-            if (empty($refreshToken)) {
-                throw new \Exception('Invalid refresh token!', 401);
-            }
-
-            $newTokens = (new JwtService)->refreshToken($refreshToken);
+            // without refresh_token in the body, the guard uses the refresh cookie
+            $newTokens = $jwtGuard
+                ->useCookies(! empty($request->query('cookie')))
+                ->refresh($request->input('refresh_token'));
 
             return (new ResponseJSON)->setData($newTokens)->render();
         } catch (\Exception $e) {
 
-            (new JwtService)->logoutTokens();
+            $jwtGuard->logout();
 
             return (new ResponseJSON)->setError($e)->setStatusCode(401)->render();
         }

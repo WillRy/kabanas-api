@@ -18,7 +18,6 @@
         </include>
         <exclude>
             <directory>app/Providers</directory>
-            <file>app/AuthGuard/JwtGuard.php</file>
         </exclude>
     </source>
     <php>

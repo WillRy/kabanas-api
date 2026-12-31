@@ -30,12 +30,6 @@ class AdminSeeder extends Seeder
             'email' => 'admin@admin.com',
         ]);
 
-        $admin->tokens()->create([
-            'name' => 'admin-token',
-            'token' => hash('sha256', '7cxeNgCt3HAPY5FZZfdckKpkslZz3XFp7rsED7CI1949de93'),
-            'abilities' => ['*'],
-        ]);
-
         $admin->roles()->syncWithoutDetaching([$manager->id]);
     }
 }
